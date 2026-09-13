@@ -45,6 +45,18 @@ hook.Add("HUDPaint", "RNDX Example", function()
 end)
 ```
 
+### Skewed shadows
+
+`:Shadow()` draws only the shadow; draw the matching fill separately:
+
+```lua
+RNDX.Rect(100, 100, 240, 60):Skew(0.25):Rad(8):Shadow(24, 4, 0, 6):Draw()
+RNDX.Rect(100, 100, 240, 60):Skew(0.25):Rad(8):Color(35, 45, 60):Draw()
+```
+
+Spread grows/shrinks the shape in sheared space; the original fill cutout stays fixed.
+Shadows retain the existing four-sample rounded-corner approximation (not an exact superellipse blur).
+
 ## API
 
 `RNDX.Rect(x, y, w, h)` and `RNDX.Circle(x, y, radius)` return a builder. Chain methods, end with `:Draw()`.
@@ -65,6 +77,7 @@ end)
 | `:Shadow(blur = 20, spread = 0, ox = 0, oy = 0)` | CSS-style shadow, defaults to black |
 | `:Shape(shape)` | `RNDX.SHAPE_CIRCLE` / `RNDX.SHAPE_FIGMA` (default) / `RNDX.SHAPE_IOS` |
 | `:Rotation(deg = 0)` | Rotate the shape |
+| `:Skew(k = 0)` | Blue Archive style slanted parallelogram; `k` = horizontal shift per unit height (e.g. `0.25` leans the top edge right, BA-style). Works with `:Rad()`, `:Radii()`, `:Shape()`, `:Outline()`, `:Texture()`; the shape stays inside the requested rect. Supports `:Shadow()` (including `:Shadow():Blur()`), spread, offset and rotation. Skew ignores `:Angles()`; standalone `:Blur()` is not skewed yet |
 | `:Angles(start_deg = 0, end_deg = 360)` | Draw an arc/pie segment |
 | `:Clip(panel)` | Clip to a panel |
 | `:Draw()` | Draw it |

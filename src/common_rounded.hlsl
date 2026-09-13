@@ -26,6 +26,7 @@ const float4x4 g_viewProjMatrix : register(c11);
 #define FLAGS g_viewProjMatrix[1].w
 #define FLAG_USE_TEXTURE 1.0
 #define FLAG_SHADOW_CLIP 2.0
+#define FLAG_SKEW 4.0 // START_ANGLE carries skew, not an arc angle
 
 bool has_flag(float bit)
 {
@@ -47,6 +48,16 @@ float2 rotate_point(float2 p)
     float s, c;
     sincos(ROTATION, s, c);
     return float2(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+
+float2 skew_point(float2 p, float skew)
+{
+    return float2(p.x + skew * p.y, p.y);
+}
+
+float2 skew_half_size(float2 half_size, float skew)
+{
+    return float2(max(half_size.x - abs(skew) * half_size.y, 0.0), half_size.y);
 }
 
 float rounded_box_sdf(float2 p, float2 b, float4 r)

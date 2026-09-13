@@ -153,6 +153,7 @@ end
 local LEGACY_GAMMA = false
 
 local ROUNDED_MAT, ROUNDED_TEXTURE_MAT, ROUNDED_BLUR_MAT, SHADOWS_MAT, SHADOWS_BLUR_MAT
+local BA_MAT, BA_TEXTURE_MAT
 
 local function create_materials()
 	local vs = GET_SHADER(LEGACY_GAMMA and "rndx_vertex_gamma_vs30" or "rndx_vertex_vs30")
@@ -179,6 +180,13 @@ local function create_materials()
 		["$pixshader"] = GET_SHADER("rndx_rounded_blur_ps30"),
 		["$basetexture"] = BLUR_RT:GetName(),
 		["$texture1"] = "_rt_FullFrameFB",
+	})
+	BA_MAT = make("ba", {
+		["$pixshader"] = GET_SHADER("rndx_ba_ps30"),
+	})
+	BA_TEXTURE_MAT = make("ba_texture", {
+		["$pixshader"] = GET_SHADER("rndx_ba_ps30"),
+		["$basetexture"] = "loveyoumom",
 	})
 	SHADOWS_MAT = make("rounded_shadows", {
 		["$pixshader"] = GET_SHADER("rndx_shadows_ps30"),
@@ -208,6 +216,7 @@ local TEXTURE
 local USING_BLUR, BLUR_INTENSITY
 local COL_SET, COL_R, COL_G, COL_B, COL_A
 local SHAPE, OUTLINE_THICKNESS
+local SKEW
 local START_ANGLE, END_ANGLE, ROTATION
 local CLIP_PANEL
 local SHADOW_ENABLED, SHADOW_BLUR, SHADOW_SPREAD, SHADOW_OX, SHADOW_OY
@@ -222,6 +231,7 @@ local function RESET_PARAMS()
 	USING_BLUR, BLUR_INTENSITY = false, DEFAULT_BLUR_INTENSITY
 	COL_SET, COL_R, COL_G, COL_B, COL_A = false, 255, 255, 255, 255
 	SHAPE, OUTLINE_THICKNESS = SHAPES[DEFAULT_SHAPE], -1
+	SKEW = 0
 	START_ANGLE, END_ANGLE, ROTATION = 0, 360, 0
 	CLIP_PANEL = nil
 	SHADOW_ENABLED = false
@@ -272,6 +282,7 @@ local function SetupDraw()
 
 	local flags_f = 0
 	if TEXTURE then flags_f = flags_f + 1 end -- FLAG_USE_TEXTURE
+	if SKEW ~= 0 then flags_f = flags_f + 4 end -- FLAG_SKEW
 
 	local start_rad, sweep_rad
 	local sweep = END_ANGLE - START_ANGLE
@@ -282,6 +293,9 @@ local function SetupDraw()
 		start_rad = (START_ANGLE % 360) * 0.017453292519943295
 		sweep_rad = sweep * 0.017453292519943295
 	end
+
+	-- parallelograms reuse the start-angle slot for skew (no arc support)
+	if SKEW ~= 0 then start_rad, sweep_rad = SKEW, -1 end
 
 	local slot_3z = SHADOW_ENABLED and SHADOW_SPREAD or 0
 
@@ -329,7 +343,8 @@ local function setup_shadows()
 
 	-- css: negative spread shrinks the box to zero at most, never inverts it
 	if SHADOW_SPREAD < 0 then
-		local min_half = math_min(W, H) * 0.5
+		local half_w = math_max(W - math.abs(SKEW) * H, 0) * 0.5
+		local min_half = math_min(half_w, H * 0.5)
 		if -SHADOW_SPREAD > min_half then SHADOW_SPREAD = -min_half end
 	end
 
@@ -348,18 +363,21 @@ end
 
 local function setup_pad()
 	local pad = 0
+	local skew_pad = 0
 
 	if SHADOW_ENABLED then
 		local sigma = SHADOW_BLUR * 0.5
 		if sigma < 0.0001 then sigma = 0.0001 end
 		SHADOW_SIGMA = sigma
-		pad = math_ceil(sigma * 3)
+		-- Spread grows in sheared space; its extra horizontal reach needs padding.
+		skew_pad = math_ceil(math.abs(SKEW) * math_max(SHADOW_SPREAD, 0))
+		pad = math_ceil(sigma * 3) + skew_pad
 	end
 
 	if ROTATION ~= 0 then
 		local c = math.abs(math.cos(ROTATION))
 		local si = math.abs(math.sin(ROTATION))
-		local hw, hh = W * 0.5, H * 0.5
+		local hw, hh = W * 0.5 + skew_pad, H * 0.5 + skew_pad
 		local extra = math_max(hw * c + hh * si - hw, hw * si + hh * c - hh)
 		if extra > 0 then pad = pad + math_ceil(extra) + 2 end
 	end
@@ -425,6 +443,10 @@ local BASE_FUNCS; BASE_FUNCS = {
 		USING_BLUR, BLUR_INTENSITY = true, math_max(intensity, 0)
 		return self
 	end,
+	Skew = function(self, skew)
+		SKEW = skew or 0
+		return self
+	end,
 	Rotation = function(self, angle)
 		ROTATION = math.rad(angle or 0)
 		return self
@@ -485,7 +507,7 @@ local BASE_FUNCS; BASE_FUNCS = {
 	end,
 
 	Draw = function(self)
-		if END_ANGLE == START_ANGLE then
+		if SKEW == 0 and END_ANGLE == START_ANGLE then
 			return -- nothing to draw
 		end
 
@@ -521,13 +543,15 @@ local BASE_FUNCS; BASE_FUNCS = {
 			setup_pad()
 			draw_blur()
 		else
-			setup_pad()
-			if TEXTURE then
-				MAT = ROUNDED_TEXTURE_MAT
-				MATERIAL_SetTexture(MAT, "$basetexture", TEXTURE)
-			end
+		setup_pad()
+		if TEXTURE then
+			MAT = SKEW ~= 0 and BA_TEXTURE_MAT or ROUNDED_TEXTURE_MAT
+			MATERIAL_SetTexture(MAT, "$basetexture", TEXTURE)
+		elseif SKEW ~= 0 then
+			MAT = BA_MAT
+		end
 
-			SetupDraw()
+		SetupDraw()
 			-- https://github.com/Jaffies/rboxes/blob/main/rboxes.lua
 			-- fixes setting $basetexture to ""(none) not working correctly
 			surface_DrawTexturedRectUV(X, Y, W, H, -0.015625, -0.015625, 1.015625, 1.015625)
@@ -550,8 +574,10 @@ local BASE_FUNCS; BASE_FUNCS = {
 		setup_pad()
 
 		if TEXTURE then
-			MAT = ROUNDED_TEXTURE_MAT
+			MAT = SKEW ~= 0 and BA_TEXTURE_MAT or ROUNDED_TEXTURE_MAT
 			MATERIAL_SetTexture(MAT, "$basetexture", TEXTURE)
+		elseif SKEW ~= 0 then
+			MAT = BA_MAT
 		end
 		SetupDraw()
 
@@ -562,8 +588,8 @@ local BASE_FUNCS; BASE_FUNCS = {
 local RECT, CIRCLE = {}, {}
 for k, v in pairs(BASE_FUNCS) do
 	RECT[k] = v
-	-- circles don't have corner radii
-	if k ~= "Rad" and k ~= "Radii" then
+	-- circles don't have corner radii or skew
+	if k ~= "Rad" and k ~= "Radii" and k ~= "Skew" then
 		CIRCLE[k] = v
 	end
 end

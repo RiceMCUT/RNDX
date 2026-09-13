@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import lzma
 import base64
@@ -51,7 +52,10 @@ class GMAWriter:
 
 
 def main():
-    os.system("build_shaders.bat")
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "build_shaders.bat"], check=True)
+    else:
+        subprocess.run(["sh", "build_shaders.sh"], check=True)
 
     version = str(int(time.time()))
     writer = GMAWriter(f"RNDX_{version}", 12345678901234567)

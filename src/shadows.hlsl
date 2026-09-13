@@ -50,9 +50,9 @@ float grow_radius(float r, float s)
     return r + s * (1.0 + t * t * t);
 }
 
-float rounded_shadow(float2 p, float2 half_size, float4 radius, float sigma)
+float rounded_shadow(float2 p, float2 half_size, float4 radius, float sigma, float skew)
 {
-    float corner = min(pick_corner_radius(p, radius), min(half_size.x, half_size.y));
+    float corner = min(pick_corner_radius(skew_point(p, skew), radius), min(half_size.x, half_size.y));
 
     float low = p.y - half_size.y;
     float high = p.y + half_size.y;
@@ -66,7 +66,9 @@ float rounded_shadow(float2 p, float2 half_size, float4 radius, float sigma)
     [unroll]
     for (int i = 0; i < 4; i++)
     {
-        value += rounded_shadow_x(p.x, p.y - y, sigma, corner, half_size) * gaussian(y, sigma) * step;
+        // Shear each sampled row, not the Gaussian kernel: blur stays isotropic.
+        float sample_x = p.x + skew * (p.y - y);
+        value += rounded_shadow_x(sample_x, p.y - y, sigma, corner, half_size) * gaussian(y, sigma) * step;
         y += step;
     }
 
@@ -81,20 +83,28 @@ float calculate_shadow(PS_INPUT i)
     float sigma = max(SHADOW_SIGMA, 0.0001);
     float s = SHADOW_SPREAD;
 
+    float skew = has_flag(FLAG_SKEW) ? START_ANGLE : 0.0;
     float2 box_half = max(SIZE * 0.5 - PAD, 0.0);
+    float2 elem_half = max(box_half - s, 0.0);
+    if (skew != 0.0)
+    {
+        // Fit the original shape first, then spread. The cutout never grows.
+        elem_half = skew_half_size(elem_half, skew);
+        box_half = max(elem_half + s, 0.0);
+    }
 
     float4 grown_radius = float4(
         grow_radius(RADIUS.x, s), grow_radius(RADIUS.y, s),
         grow_radius(RADIUS.z, s), grow_radius(RADIUS.w, s));
 
-    float shadow = rounded_shadow(p, box_half, grown_radius, sigma);
+    float shadow = rounded_shadow(p, box_half, grown_radius, sigma, skew);
 
     // outlined shadows: subtract the blurred inner box -> soft ring
     if (OUTLINE_THICKNESS >= 0)
     {
         float2 inner_half = max(box_half - OUTLINE_THICKNESS, 0.0);
         float4 inner_radius = max(grown_radius - OUTLINE_THICKNESS, 0.0);
-        shadow -= rounded_shadow(p, inner_half, inner_radius, sigma);
+        shadow -= rounded_shadow(p, inner_half, inner_radius, sigma, skew);
     }
 
     if (SWEEP_ANGLE >= 0.0)
@@ -111,10 +121,13 @@ float calculate_shadow(PS_INPUT i)
     }
 
     float2 elem_p = p + rotate_point(float2(SHADOW_OX, SHADOW_OY));
-    float2 elem_half = max(box_half - s, 0.0);
     float4 elem_r = min(RADIUS, min(elem_half.x, elem_half.y));
 
-    float d = rounded_arc_sdf(elem_p, elem_half, elem_r);
+    float d;
+    if (skew != 0.0)
+        d = rounded_box_sdf(skew_point(elem_p, skew), elem_half, RADIUS);
+    else
+        d = rounded_arc_sdf(elem_p, elem_half, elem_r);
     shadow *= 1.0 - blended_AA(d + 1.0, screen_pos);
 
     return saturate(shadow);
