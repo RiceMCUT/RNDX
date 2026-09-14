@@ -6,6 +6,9 @@ local mat_methods = {
     SetTexture = noop,
     SetMatrix = function(self, _, matrix) self.matrix = matrix end,
     SetFloat = function(self, key, value) self[key] = value end,
+    -- create_shader_mat caches the create-time mapping size; the engine always exposes both getters
+    Width = function(self) return self.mapping_w or 32 end,
+    Height = function(self) return self.mapping_h or 32 end,
 }
 function Matrix()
     return {SetUnpacked = function(self, ...) self.values = {...} end}
@@ -18,13 +21,18 @@ local function capture(x, y, w, h)
 end
 surface = {SetDrawColor = noop, SetMaterial = function(mat) current = mat end,
     DrawTexturedRect = capture, DrawTexturedRectUV = capture}
-render = {CopyRenderTargetToTexture = noop, SetScissorRect = noop}
+render = {CopyRenderTargetToTexture = noop, SetScissorRect = noop, PushRenderTarget = noop,
+    PopRenderTarget = noop, GetRenderTarget = function() end}
+cam = {Start2D = noop, End2D = noop}
+function ScrW() return 1920 end
+function ScrH() return 1080 end
 util = {Base64Decode = function() return "test" end, KeyValuesToTable = function() return {} end}
 file = {Write = noop}
 game = {MountGMA = noop}
 function GetRenderTargetEx() return {GetName = function() return "test_rt" end} end
 function SysTime() return 0 end
 function DisableClipping() return false end
+function Color(r, g, b, a) return {r = r or 0, g = g or 0, b = b or 0, a = a or 255} end
 function isstring(x) return type(x) == "string" end
 function tobool(x) return not not x end
 local R = assert(loadfile(arg[1] or "src/rndx.lua"))()

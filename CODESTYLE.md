@@ -27,3 +27,15 @@
 - 排版和注释调整不得改变可执行逻辑、常量、嵌入字符串或构建占位符。
 - 运行 `luajit test_shadow_skew.lua` 与 `python3 test_ba_sdf.py`；纯排版调整可对比去除调试信息后的 LuaJIT 字节码，确认行为不变。
 - `src/rndx_compiled.lua` 从 `src/rndx.lua` 重新生成，不手工维护第二份注释；生成文件继续遵循现有 `.gitignore`。
+
+### Kawase / 亚克力回归
+
+- 运行 `luajit test_backdrop.lua`、`python3 test_backdrop_shaders.py`，以及上面的阴影与 BA 回归。
+- 重新执行 `python3 build.py` 后，用 `luajit test_backdrop.lua src/rndx_compiled.lua` 和 `luajit test_shadow_skew.lua src/rndx_compiled.lua` 检查真实打包产物。
+- Stub 仅覆盖调用与数据契约，不能替代 GMod 内的像素、gamma、裁剪及自定义渲染目标验证。
+- 客户端运行 `include("test_backdrop_gmod.lua")(RNDX)` 做 GPU 像素回归：偏移面板、零半径、Kawase、各分层单独生效、legacy Blur + 分层、fresnel 渐变与噪点。测试图暂时占用 `(400,250,512,256)`，不要用其他窗口遮挡。
+- 分层方法与模糊正交：只有显式调用才启用对应层，模糊由 `KBlur()` / `Blur()`（或都不选）决定；`:Acrylic(opts)` 只是已弃用的兼容入口。
+- legacy `Blur()` + 分层把两遍高斯模糊画进按需分配的 target 尺寸 scratch（那个 shader 按 `i.pos * Tex1Size` 采样，只能画 target 尺寸的目标），屏幕只由最终合成 pass 触碰一次。
+- 合成 pass 的 UV 反校正必须用材质创建时缓存的 mapping 尺寸：`surface.DrawTexturedRectUV` 的引擎侧校正不跟随 `$basetexture` 换成 render target，读实时 `MAT:Width()` 会把形状和 fresnel 渐变整体错开。
+- 金字塔中间层使用显式像素坐标 `render.DrawQuad`，匹配自定义顶点 shader 的 MVP 变换；不能直接换成 `render.DrawScreenQuadEx`。
+- 改编第三方 shader 时保留版权与完整许可证；独立分发的编译 Lua 同样保留通知，来源记录在 `THIRD_PARTY_NOTICES.md`。

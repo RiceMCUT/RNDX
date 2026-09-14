@@ -7,3 +7,8 @@ rndx_rounded_blur_psxx.hlsl -v-30
 rndx_shadows_psxx.hlsl -v-30
 rndx_shadows_blur_psxx.hlsl -v-30
 rndx_ba_psxx.hlsl -v-30
+
+rndx_kawase_psxx.hlsl -v-30
+rndx_kawase_down_psxx.hlsl -v-30
+rndx_kawase_up_psxx.hlsl -v-30
+rndx_acrylic_psxx.hlsl -v-30
