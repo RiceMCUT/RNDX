@@ -133,8 +133,8 @@ assert "rounded_alpha * fade" not in kawase
 assert "float inward = max(-sdf_dist, 0.0);" in acrylic
 assert "exp(-inward * FRESNEL_WIDTH)" in acrylic
 assert "has_flag(FLAG_SKEW)" in backdrop
-assert "skew_point(centered_pos, skew)" in backdrop
-assert "skew_half_size(rect_half_size, skew)" in backdrop
+assert "skew_box_point(centered_pos, rect_half_size, skew)" in backdrop
+assert "skew_box_half_size(rect_half_size, skew)" in backdrop
 assert "sdf_dist = rounded_box_sdf(sdf_pos, sdf_half_size, RADIUS);" in backdrop
 assert "sdf_dist = rounded_arc_sdf(centered_pos, sdf_half_size, RADIUS);" in backdrop
 
@@ -158,4 +158,30 @@ for path in ("rndx.lua", "backdrop.hlsl", "rndx_kawase_psxx.hlsl",
              "rndx_kawase_down_psxx.hlsl", "rndx_kawase_up_psxx.hlsl", "rndx_acrylic_psxx.hlsl"):
     assert notice in " ".join(slurp(path).split()), f"incomplete MIT notice: {path}"
 
+# 11. one-sided skew: the side bits are 8/16 in the shader and in the Lua flag plumbing
+common = slurp("common_rounded.hlsl")
+assert "#define FLAG_SKEW_NO_LEFT 8.0" in common
+assert "#define FLAG_SKEW_NO_RIGHT 16.0" in common
+assert "float2 skew_box_half_size(float2 rect_half_size, float skew)" in common
+assert "float2 skew_box_point(float2 p, float2 rect_half_size, float skew)" in common
+for name, value, public in (("SKEW_FLAT_LEFT", 8, "RNDX.SKEW_NO_LEFT"), ("SKEW_FLAT_RIGHT", 16, "RNDX.SKEW_NO_RIGHT")):
+    assert f"if {name} then flags_f = flags_f + {value} end" in lua, name
+    assert f"{public} = " in lua, public
+
+# The geometry test mirrors this function, so pin its three exits in order: dropping the plain
+# shear (or turning the second branch into an else) silently breaks every non-flat :Skew().
+body = common[common.index("float2 skew_box_point("):]
+body = body[:body.index("\n}")]
+position = -1
+for marker in (
+    "if (has_flag(FLAG_SKEW_NO_LEFT) && has_flag(FLAG_SKEW_NO_RIGHT))",
+    "return p;",
+    "if (has_flag(FLAG_SKEW_NO_LEFT))",
+    "if (has_flag(FLAG_SKEW_NO_RIGHT))",
+    "return skew_point(p, skew);",
+):
+    position = body.find(marker, position + 1)
+    assert position >= 0, f"skew_box_point lost this exit, in this order: {marker}"
+assert "float2 box_pos = skew_box_point(centered_pos, rect_half_size, SKEW);" in slurp("rndx_ba_psxx.hlsl")
+print("one-sided skew checks passed (shader bits, exits, lua flags, no-shear fallback)")
 print("backdrop shader checks passed (normalized kawase kernels, option slots, alpha, skew, notices)")

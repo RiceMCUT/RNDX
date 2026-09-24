@@ -51,6 +51,8 @@ for _, text in ipairs({
     "box_half = max(elem_half + s, 0.0)",
     "p.x + skew * (p.y - y)",
     "rounded_box_sdf(skew_point(elem_p, skew), elem_half, RADIUS)",
+    "if (has_flag(FLAG_SKEW_NO_LEFT) || has_flag(FLAG_SKEW_NO_RIGHT))",
+    "p = skew_box_point(p, box_half, skew);",
 }) do assert(shader:find(text, 1, true), "missing shadow contract: " .. text) end
 
 for _, k in ipairs({0, 0.4, -0.4, 1.5, -1.5}) do
@@ -131,4 +133,29 @@ mat = R.Rect(0, 0, 200, 50):GetMaterial()
 near(mat.matrix.values[14], 0)
 near(mat.matrix.values[15], 0)
 near(mat.matrix.values[16], 0)
+-- One-sided skew: the side flags ride along with FLAG_SKEW and reset with the next rect.
+assert(R.SKEW_NO_LEFT ~= R.SKEW_NO_RIGHT)
+for _, case in ipairs({
+    {side = R.SKEW_NO_LEFT, flags = 4 + 8},
+    {side = R.SKEW_NO_RIGHT, flags = 4 + 16},
+    {side = R.SKEW_NO_LEFT + R.SKEW_NO_RIGHT, flags = 4 + 8 + 16},
+}) do
+    draws = {}
+    R.Rect(0, 0, 200, 50):Rad(6):Skew(0.4, case.side):Shadow(20, 8):Draw()
+    assert(#draws == 1)
+    near(draws[1].m[14], case.flags)
+    near(draws[1].m[15], 0.4)
+end
+
+-- :Flags() reaches the same state, and neither route leaks into the next draw.
+draws = {}
+R.Rect(0, 0, 200, 50):Skew(0.4):Flags(R.SKEW_NO_RIGHT):Draw()
+near(draws[1].m[14], 4 + 16)
+draws = {}
+R.Rect(0, 0, 200, 50):Skew(0.4):Draw()
+near(draws[1].m[14], 4)
+draws = {}
+R.Rect(0, 0, 200, 50):Flags(R.SKEW_NO_LEFT):Draw()
+near(draws[1].m[14], 0) -- no skew: the side flags are inert
+
 print("shadow skew checks passed (builder, flags, spread, rotation, offset, padding, arcs, blur)")

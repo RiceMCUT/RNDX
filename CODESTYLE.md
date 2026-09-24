@@ -39,3 +39,12 @@
 - 合成 pass 的 UV 反校正必须用材质创建时缓存的 mapping 尺寸：`surface.DrawTexturedRectUV` 的引擎侧校正不跟随 `$basetexture` 换成 render target，读实时 `MAT:Width()` 会把形状和 fresnel 渐变整体错开。
 - 金字塔中间层使用显式像素坐标 `render.DrawQuad`，匹配自定义顶点 shader 的 MVP 变换；不能直接换成 `render.DrawScreenQuadEx`。
 - 改编第三方 shader 时保留版权与完整许可证；独立分发的编译 Lua 同样保留通知，来源记录在 `THIRD_PARTY_NOTICES.md`。
+
+### 单边 Skew 回归
+
+- `:Skew(k, side)` 让一边保持竖直：`RNDX.SKEW_NO_LEFT` 只斜右边，`RNDX.SKEW_NO_RIGHT` 只斜左边；斜边必须与双斜平行四边形落在同一条线上（角度不变），在 `|k| <= 宽/高` 内形状不超出矩形（更陡时斜边行程比矩形还宽，形状退化为被裁的对角线，双斜在同一临界点也会把宽度压成 0）。
+- shader 侧几何统一走 `common_rounded.hlsl` 的 `skew_box_point()` / `skew_box_half_size()`：双斜是仿射 shear，单边是锚在该边上的 fan（非仿射，因此做逆映射），两边全平则原样返回；shader 位为 `FLAG_SKEW_NO_LEFT 8.0` / `FLAG_SKEW_NO_RIGHT 16.0`。`skew_box_point()` 必须有三个出口且顺序固定，`python3 test_backdrop_shaders.py` 钉住了这一点（镜像测试不读 shader，缺分支曾被它放过）。
+- fan 是横向缩放，描边厚度与圆角半径会随行按 fan 比例变化；`test_ba_sdf.py` 的镜像必须与 shader 的分支一一对应。
+- `:Flags()` 与 `:Skew()` 的第二个参数写同一份状态；`k == 0` 时边标志不生效（不下发 `FLAG_SKEW`），`blur_backdrop_into` 把 `SKEW` 归零时无需额外保存边标志。
+- 阴影的单边路径把采样点经 fan 映射回矩形后按未倾斜的盒子积分，模糊的横向范围会带上 fan 缩放；这是刻意的开销取舍。
+- 回归：`python3 test_ba_sdf.py`（几何）、`luajit test_shadow_skew.lua`（标志与阴影槽位）、客户端 `include("test_skew_gmod.lua")(RNDX)`（逐行扫边像素；临时占用 `(400,250,400,250)`）。

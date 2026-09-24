@@ -558,6 +558,14 @@ near(composite.m[3], 3)
 near(composite.m[1], 6)
 assert(#named("push") == 2, "pyramid passes are shape agnostic")
 
+-- One-sided skew rides the same flags into the composite pass (8 = NO_LEFT, 16 = NO_RIGHT)
+R.Rect(0, 0, 200, 50):Skew(0.4, R.SKEW_NO_LEFT):KBlur(1):Draw()
+near(draws[#draws].m[14], 4 + 8, "flat-left skew reaches the composite")
+R.Rect(0, 0, 200, 50):Skew(0.4, R.SKEW_NO_RIGHT):AcrylicTint():Draw()
+near(draws[#draws].m[14], 4 + 16 + 128, "flat-right skew reaches the acrylic composite")
+R.Rect(0, 0, 200, 50):Skew(0.4, R.SKEW_NO_LEFT + R.SKEW_NO_RIGHT):KBlur(1):Draw()
+near(draws[#draws].m[14], 4 + 8 + 16, "both flat still travels as flags")
+
 -- The composite maps the shape quad onto exactly 0..1 UV, i.e. it cancels the engine's
 -- half-texel inset. The engine corrects with the CREATE-time mapping size while the live size
 -- follows the $basetexture swap to a render target, so the live one must not be read: doing so
@@ -672,7 +680,8 @@ for _, text in ipairs({
 
 -- the fresnel highlight and the alpha mask share one sdf, skew included
 for _, text in ipairs({
-    "has_flag(FLAG_SKEW)", "skew_point(centered_pos, skew)", "skew_half_size(rect_half_size, skew)",
+    "has_flag(FLAG_SKEW)", "skew_box_point(centered_pos, rect_half_size, skew)",
+    "skew_box_half_size(rect_half_size, skew)",
     "sdf_dist = rounded_box_sdf(sdf_pos, sdf_half_size, RADIUS)",
     "sdf_dist = rounded_arc_sdf(centered_pos, sdf_half_size, RADIUS)",
     "float inner_dist = rounded_box_sdf(sdf_pos, inner_half_size, inner_radius)",

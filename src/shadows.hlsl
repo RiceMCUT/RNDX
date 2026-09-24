@@ -84,13 +84,26 @@ float calculate_shadow(PS_INPUT i)
     float s = SHADOW_SPREAD;
 
     float skew = has_flag(FLAG_SKEW) ? START_ANGLE : 0.0;
+    bool skewed = skew != 0.0;
     float2 box_half = max(SIZE * 0.5 - PAD, 0.0);
     float2 elem_half = max(box_half - s, 0.0);
-    if (skew != 0.0)
+    if (skewed)
     {
-        // Fit the original shape first, then spread. The cutout never grows.
-        elem_half = skew_half_size(elem_half, skew);
-        box_half = max(elem_half + s, 0.0);
+        if (has_flag(FLAG_SKEW_NO_LEFT) || has_flag(FLAG_SKEW_NO_RIGHT))
+        {
+            // One edge stays vertical: the fan map turns the trapezoid back into the rect box, so
+            // the row math below runs on that box (the blur's x extent stays off by the fan's
+            // scale, which is what keeps this cheap). skew is zeroed but `skewed` stays true, so
+            // the cutout below keeps using the per-corner radii like a two-sided skew does.
+            p = skew_box_point(p, box_half, skew);
+            skew = 0.0;
+        }
+        else
+        {
+            // Fit the original shape first, then spread. The cutout never grows.
+            elem_half = skew_half_size(elem_half, skew);
+            box_half = max(elem_half + s, 0.0);
+        }
     }
 
     float4 grown_radius = float4(
@@ -124,7 +137,7 @@ float calculate_shadow(PS_INPUT i)
     float4 elem_r = min(RADIUS, min(elem_half.x, elem_half.y));
 
     float d;
-    if (skew != 0.0)
+    if (skewed)
         d = rounded_box_sdf(skew_point(elem_p, skew), elem_half, RADIUS);
     else
         d = rounded_arc_sdf(elem_p, elem_half, elem_r);

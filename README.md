@@ -57,6 +57,31 @@ RNDX.Rect(100, 100, 240, 60):Skew(0.25):Rad(8):Color(35, 45, 60):Draw()
 Spread grows/shrinks the shape in sheared space; the original fill cutout stays fixed.
 Shadows retain the existing four-sample rounded-corner approximation (not an exact superellipse blur).
 
+### One-sided skew
+
+The second argument of `:Skew()` keeps one edge vertical, turning the parallelogram into a right
+trapezoid. The slanted edge keeps the same angle, and the shape still stays inside the rect:
+
+```lua
+-- left edge vertical, right edge slanted
+RNDX.Rect(100, 100, 240, 60):Skew(0.25, RNDX.SKEW_NO_LEFT):Rad(8):Draw()
+
+-- right edge vertical, left edge slanted
+RNDX.Rect(100, 100, 240, 60):Skew(0.25, RNDX.SKEW_NO_RIGHT):Rad(8):Draw()
+```
+
+`RNDX.SKEW_NO_LEFT` / `RNDX.SKEW_NO_RIGHT` also work through `:Flags()` (e.g.
+`:Flags(RNDX.SKEW_NO_LEFT)`), which must then come after `:Skew()`, because a later `:Skew(k)`
+without a side resets them; without any `:Skew()` they do nothing. Passing both means neither
+edge slants: a plain rounded rect. Radii, `:Outline()`, `:Texture()`, `:Rotation()` and shadows
+follow the trapezoid; `:Rotation()` rotates the whole shape, so the flat edge turns with it.
+
+The shape stays inside the requested rect as long as `|k| <= w / h`; a steeper ratio is refused by
+nothing, so past that the slant run is wider than the rect and the shape degrades into a clipped
+diagonal line (the two-sided skew has the same limit, where its width collapses to zero). Because
+the trapezoid is a fan and not a shear, `:Outline()` thickness and the corner radii are scaled
+horizontally with the row (a few percent for ordinary skews, more for steep ones).
+
 ### Kawase blur, acrylic layers
 
 `:KBlur()` blurs a copy of the current frame with a Dual Kawase pyramid (5-tap down / 8-tap up, the
@@ -161,7 +186,7 @@ depend on that correction.
 | `:Shadow(blur = 20, spread = 0, ox = 0, oy = 0)` | CSS-style shadow, defaults to black |
 | `:Shape(shape)` | `RNDX.SHAPE_CIRCLE` / `RNDX.SHAPE_FIGMA` (default) / `RNDX.SHAPE_IOS` |
 | `:Rotation(deg = 0)` | Rotate the shape |
-| `:Skew(k = 0)` | Blue Archive style slanted parallelogram; `k` = horizontal shift per unit height (e.g. `0.25` leans the top edge right, BA-style). Works with `:Rad()`, `:Radii()`, `:Shape()`, `:Outline()`, `:Texture()`; the shape stays inside the requested rect. Supports `:Shadow()` (including `:Shadow():Blur()`), spread, offset and rotation. Skew ignores `:Angles()`; standalone `:Blur()` is not skewed yet |
+| `:Skew(k = 0, side?)` | Blue Archive style slanted shape; `k` = horizontal shift per unit height (e.g. `0.25` leans the top edge right, BA-style). `side` = `RNDX.SKEW_NO_LEFT` / `RNDX.SKEW_NO_RIGHT` keeps that edge vertical (both = no slant at all). Works with `:Rad()`, `:Radii()`, `:Shape()`, `:Outline()`, `:Texture()`; the shape stays inside the requested rect. Supports `:Shadow()` (including `:Shadow():Blur()`), spread, offset and rotation. Skew ignores `:Angles()`; standalone `:Blur()` is not skewed yet |
 | `:Angles(start_deg = 0, end_deg = 360)` | Draw an arc/pie segment |
 | `:Clip(panel)` | Clip to a panel |
 | `:Flags(flags)` | Bit flags: `RNDX.NO_TL` / `NO_TR` / `NO_BL` / `NO_BR` / `SHAPE_*` / `RNDX.BLUR` / `RNDX.KBLUR` / `RNDX.MANUAL_COLOR` |

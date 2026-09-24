@@ -1,4 +1,5 @@
-// Blue Archive style slanted parallelogram with rounded corners.
+// Blue Archive style slanted shape with rounded corners: a parallelogram when both edges are
+// slanted, a right trapezoid when one is kept vertical (:Skew(k, RNDX.SKEW_NO_LEFT/NO_RIGHT)).
 // Reuses the rounded-box constants; the arc START_ANGLE slot (g_viewProjMatrix[2].w)
 // carries SKEW instead, parallelograms don't do arcs.
 // SKEW is a ratio: the box is sheared by SKEW * y in x.
@@ -16,21 +17,19 @@ float4 main(PS_INPUT i) : COLOR
 
     // sheared space: x' = x + skew * y turns a box into a parallelogram
     // (screen y points down, so positive skew leans the top edge right, "/")
-    // ponytail: distance is evaluated in sheared space, so AA/radii are slightly
-    // non-euclidean on slanted edges; imperceptible for ui skews, exact SDF if ever needed
-    float2 sheared = skew_point(centered_pos, SKEW);
+    float2 box_pos = skew_box_point(centered_pos, rect_half_size, SKEW);
 
     // shrink the box in x so the slanted shape stays inside the requested rect
-    float2 half_size = skew_half_size(rect_half_size, SKEW);
+    float2 half_size = skew_box_half_size(rect_half_size, SKEW);
 
-    float dist_outer = rounded_box_sdf(sheared, half_size, RADIUS);
+    float dist_outer = rounded_box_sdf(box_pos, half_size, RADIUS);
     float alpha = blended_AA(dist_outer, screen_pos);
 
     if (OUTLINE_THICKNESS >= 0.0)
     {
         float2 inner_half_size = max(half_size - OUTLINE_THICKNESS, 0.0);
         float4 inner_radius = max(RADIUS - OUTLINE_THICKNESS, 0.0);
-        float dist_inner = rounded_box_sdf(sheared, inner_half_size, inner_radius);
+        float dist_inner = rounded_box_sdf(box_pos, inner_half_size, inner_radius);
         alpha *= 1.0 - blended_AA(dist_inner, screen_pos);
     }
 

@@ -71,6 +71,8 @@ local tobool = tobool
 ---@field SHAPE_IOS integer 位标志：iOS 风格圆角形状
 ---@field BLUR integer 位标志：使用背景模糊
 ---@field KBLUR integer 位标志：使用 Dual Kawase 背景模糊
+---@field SKEW_NO_LEFT integer 位标志：Skew 时保持左边竖直（只斜右边）
+---@field SKEW_NO_RIGHT integer 位标志：Skew 时保持右边竖直（只斜左边）
 ---@field MANUAL_COLOR integer 位标志：不设置颜色，自行调用 surface.SetDrawColor
 local RNDX = {}
 
@@ -127,6 +129,7 @@ local BLUR                                 = NEW_FLAG()
 local MANUAL_COLOR                         = NEW_FLAG()
 -- appended after the existing flags so their numeric values stay unchanged
 local KBLUR                                = NEW_FLAG()
+local SKEW_NO_LEFT, SKEW_NO_RIGHT          = NEW_FLAG(), NEW_FLAG()
 
 local SHAPES                               = {
     [SHAPE_CIRCLE] = 2,
@@ -381,6 +384,7 @@ local ACRYLIC_FRESNEL, ACRYLIC_FRESNEL_COLOR, ACRYLIC_FRESNEL_AMOUNT, ACRYLIC_FR
 local COL_SET, COL_R, COL_G, COL_B, COL_A
 local SHAPE, OUTLINE_THICKNESS
 local SKEW
+local SKEW_FLAT_LEFT, SKEW_FLAT_RIGHT
 local START_ANGLE, END_ANGLE, ROTATION
 local CLIP_PANEL
 local SHADOW_ENABLED, SHADOW_BLUR, SHADOW_SPREAD, SHADOW_OX, SHADOW_OY
@@ -406,7 +410,7 @@ local function RESET_PARAMS()
     RESET_ACRYLIC()
     COL_SET, COL_R, COL_G, COL_B, COL_A = false, 255, 255, 255, 255
     SHAPE, OUTLINE_THICKNESS = SHAPES[DEFAULT_SHAPE], -1
-    SKEW = 0
+    SKEW, SKEW_FLAT_LEFT, SKEW_FLAT_RIGHT = 0, false, false
     START_ANGLE, END_ANGLE, ROTATION = 0, 360, 0
     CLIP_PANEL = nil
     SHADOW_ENABLED = false
@@ -470,7 +474,11 @@ local function SetupDraw(acrylic_pass)
 
     local flags_f = 0
     if TEXTURE then flags_f = flags_f + 1 end -- FLAG_USE_TEXTURE
-    if SKEW ~= 0 then flags_f = flags_f + 4 end -- FLAG_SKEW
+    if SKEW ~= 0 then
+        flags_f = flags_f + 4 -- FLAG_SKEW
+        if SKEW_FLAT_LEFT then flags_f = flags_f + 8 end   -- FLAG_SKEW_NO_LEFT
+        if SKEW_FLAT_RIGHT then flags_f = flags_f + 16 end -- FLAG_SKEW_NO_RIGHT
+    end
 
     -- acrylic layer flags (bits 64..512, see rndx_acrylic_psxx.hlsl)
     if acrylic_pass then
@@ -903,9 +911,9 @@ end
 ---@field Angles fun(self: RNDX.RectBuilder, start_angle?: number, end_angle?: number): RNDX.RectBuilder 圆弧/扇形起止角度（度），默认 0 / 360
 ---@field StartAngle fun(self: RNDX.RectBuilder, angle?: number): RNDX.RectBuilder 已弃用：改用 Angles(start_angle, end_angle)
 ---@field EndAngle fun(self: RNDX.RectBuilder, angle?: number): RNDX.RectBuilder 已弃用：改用 Angles(start_angle, end_angle)
----@field Skew fun(self: RNDX.RectBuilder, skew?: number): RNDX.RectBuilder Blue Archive 风格平行四边形斜切（每单位高度的水平偏移，如 0.25），默认 0；会忽略 Angles()，单独的 Blur() 暂不参与斜切
+---@field Skew fun(self: RNDX.RectBuilder, skew?: number, side?: integer): RNDX.RectBuilder BA 风格斜切（每单位高度的水平偏移，如 0.25），默认 0；side 传 RNDX.SKEW_NO_LEFT（只斜右边）/ RNDX.SKEW_NO_RIGHT（只斜左边）可让一边保持竖直，两边都传则退化为不斜切；会忽略 Angles()，单独的 Blur() 暂不参与斜切
 ---@field Clip fun(self: RNDX.RectBuilder, pnl: Panel): RNDX.RectBuilder 裁剪到面板范围
----@field Flags fun(self: RNDX.RectBuilder, flags?: integer): RNDX.RectBuilder 位标志：RNDX.NO_TL / NO_TR / NO_BL / NO_BR / SHAPE_* / RNDX.BLUR / RNDX.KBLUR / RNDX.MANUAL_COLOR 相加
+---@field Flags fun(self: RNDX.RectBuilder, flags?: integer): RNDX.RectBuilder 位标志：RNDX.NO_TL / NO_TR / NO_BL / NO_BR / SHAPE_* / RNDX.BLUR / RNDX.KBLUR / RNDX.SKEW_NO_LEFT / RNDX.SKEW_NO_RIGHT / RNDX.MANUAL_COLOR 相加
 ---@field Draw fun(self: RNDX.RectBuilder) 立即绘制，不返回构建器
 ---@field GetMaterial fun(self: RNDX.RectBuilder): IMaterial, number, number, number, number 返回材质与 x, y, w, h；带 Shadow 或任何背景效果时报错
 
@@ -932,7 +940,7 @@ end
 ---@field StartAngle fun(self: RNDX.CircleBuilder, angle?: number): RNDX.CircleBuilder 已弃用：改用 Angles(start_angle, end_angle)
 ---@field EndAngle fun(self: RNDX.CircleBuilder, angle?: number): RNDX.CircleBuilder 已弃用：改用 Angles(start_angle, end_angle)
 ---@field Clip fun(self: RNDX.CircleBuilder, pnl: Panel): RNDX.CircleBuilder 裁剪到面板范围
----@field Flags fun(self: RNDX.CircleBuilder, flags?: integer): RNDX.CircleBuilder 位标志：RNDX.NO_TL / NO_TR / NO_BL / NO_BR / SHAPE_* / RNDX.BLUR / RNDX.KBLUR / RNDX.MANUAL_COLOR 相加
+---@field Flags fun(self: RNDX.CircleBuilder, flags?: integer): RNDX.CircleBuilder 位标志：RNDX.NO_TL / NO_TR / NO_BL / NO_BR / SHAPE_* / RNDX.BLUR / RNDX.KBLUR / RNDX.SKEW_NO_LEFT / RNDX.SKEW_NO_RIGHT / RNDX.MANUAL_COLOR 相加
 ---@field Draw fun(self: RNDX.CircleBuilder) 立即绘制，不返回构建器
 ---@field GetMaterial fun(self: RNDX.CircleBuilder): IMaterial, number, number, number, number 返回材质与 x, y, w, h；带 Shadow 或任何背景效果时报错
 
@@ -1127,8 +1135,13 @@ local BASE_FUNCS; BASE_FUNCS = {
 
         return self
     end,
-    Skew = function(self, skew)
-        SKEW = skew or 0
+    Skew = function(self, skew, side)
+        -- NaN / ±inf 走默认值；有限值只做粗暴上下限，真正的几何限制是 |k| <= 宽/高（见 common_rounded.hlsl）。
+        SKEW = clamp_number(skew, -1e6, 1e6, 0)
+
+        side = tonumber(side) or 0
+        SKEW_FLAT_LEFT = bit_band(side, SKEW_NO_LEFT) ~= 0
+        SKEW_FLAT_RIGHT = bit_band(side, SKEW_NO_RIGHT) ~= 0
 
         return self
     end,
@@ -1181,6 +1194,10 @@ local BASE_FUNCS; BASE_FUNCS = {
         if bit_band(flags, NO_TR) ~= 0 then TR = 0 end
         if bit_band(flags, NO_BL) ~= 0 then BL = 0 end
         if bit_band(flags, NO_BR) ~= 0 then BR = 0 end
+
+        -- Skew sides (only meaningful together with Skew())
+        if bit_band(flags, SKEW_NO_LEFT) ~= 0 then SKEW_FLAT_LEFT = true end
+        if bit_band(flags, SKEW_NO_RIGHT) ~= 0 then SKEW_FLAT_RIGHT = true end
 
         -- Shape flags
         local shape_flag = bit_band(flags, SHAPE_CIRCLE + SHAPE_FIGMA + SHAPE_IOS)
@@ -1395,6 +1412,8 @@ RNDX.SHAPE_IOS = SHAPE_IOS
 
 RNDX.BLUR = BLUR
 RNDX.KBLUR = KBLUR
+RNDX.SKEW_NO_LEFT = SKEW_NO_LEFT
+RNDX.SKEW_NO_RIGHT = SKEW_NO_RIGHT
 RNDX.MANUAL_COLOR = MANUAL_COLOR
 
 --- 设置背景效果（:KBlur() / :Acrylic()）的金字塔分辨率相对当前渲染目标的缩放，0.25~1，默认 1。

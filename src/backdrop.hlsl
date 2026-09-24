@@ -36,12 +36,11 @@ float backdrop_shape_alpha(PS_INPUT i, out float2 centered_pos, out float sdf_di
 
     if (has_flag(FLAG_SKEW))
     {
-        // BA path: shear first, and shrink x so the shape stays inside the requested rect.
-        // ponytail: distances are sheared-space, so AA/edge distance is slightly non-euclidean
-        // on slanted edges (same caveat as rndx_ba_psxx.hlsl).
+        // BA path: shear first (or fan, when one edge is kept vertical), and let the helpers pick
+        // the box the mapped point belongs to so the shape stays inside the requested rect.
         float skew = START_ANGLE;
-        sdf_pos = skew_point(centered_pos, skew);
-        sdf_half_size = skew_half_size(rect_half_size, skew);
+        sdf_pos = skew_box_point(centered_pos, rect_half_size, skew);
+        sdf_half_size = skew_box_half_size(rect_half_size, skew);
         sdf_dist = rounded_box_sdf(sdf_pos, sdf_half_size, RADIUS);
     }
     else

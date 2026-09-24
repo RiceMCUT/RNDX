@@ -27,6 +27,8 @@ const float4x4 g_viewProjMatrix : register(c11);
 #define FLAG_USE_TEXTURE 1.0
 #define FLAG_SHADOW_CLIP 2.0
 #define FLAG_SKEW 4.0 // START_ANGLE carries skew, not an arc angle
+#define FLAG_SKEW_NO_LEFT 8.0  // keep the left edge vertical while skewing
+#define FLAG_SKEW_NO_RIGHT 16.0 // keep the right edge vertical while skewing
 
 bool has_flag(float bit)
 {
@@ -58,6 +60,53 @@ float2 skew_point(float2 p, float skew)
 float2 skew_half_size(float2 half_size, float skew)
 {
     return float2(max(half_size.x - abs(skew) * half_size.y, 0.0), half_size.y);
+}
+
+// Both edges slanted is a plain shear, which pulls both edges in by the shear reach, so the box
+// has to shrink to stay inside the rect. Keeping an edge vertical replaces the shear with a fan
+// anchored on that edge, which already bounds the shape by the rect.
+float2 skew_box_half_size(float2 rect_half_size, float skew)
+{
+    if (has_flag(FLAG_SKEW_NO_LEFT) || has_flag(FLAG_SKEW_NO_RIGHT))
+        return rect_half_size;
+
+    return skew_half_size(rect_half_size, skew);
+}
+
+// Box-space position of a rect-space point, so the rounded box SDF can evaluate a parallelogram
+// (both edges slanted) or a right trapezoid (:Skew(k, RNDX.SKEW_NO_LEFT / RNDX.SKEW_NO_RIGHT)).
+// Three exits: both edges slanted = the affine shear, one edge kept vertical = a fan anchored on
+// that edge, both kept vertical = the untouched box. A fan is not affine, so those points are
+// inverse-mapped here instead of forward-sheared, and only that edge's x is rescaled.
+// ponytail: distances are read in the mapped space like the plain shear did, so AA, corner radii
+// and Outline() thickness are anisotropic by the fan scale (1 at the slanted edge's widest row,
+// worst at the narrow one); invisible for ui skews, exact trapezoid SDF if it ever shows.
+// The documented "stays inside the rect" guarantee needs |skew| * half_size.y <= half_size.x
+// (|skew| <= w / h); past that the slant run is wider than the rect and the shape degenerates to a
+// clipped line, exactly like the plain shear's skew_half_size() collapse.
+float2 skew_box_point(float2 p, float2 rect_half_size, float skew)
+{
+    if (has_flag(FLAG_SKEW_NO_LEFT) && has_flag(FLAG_SKEW_NO_RIGHT))
+        return p; // both edges vertical: no shear at all
+
+    float reach = min(abs(skew) * rect_half_size.y, rect_half_size.x);
+    float full = 2.0 * rect_half_size.x;
+
+    if (has_flag(FLAG_SKEW_NO_LEFT))
+    {
+        // right edge keeps the sheared line, x is scaled about the vertical left edge
+        float denom = max(full - reach - skew * p.y, 1e-3);
+        return float2(-rect_half_size.x + (p.x + rect_half_size.x) * full / denom, p.y);
+    }
+
+    if (has_flag(FLAG_SKEW_NO_RIGHT))
+    {
+        // left edge keeps the sheared line, x is scaled about the vertical right edge
+        float denom = max(full - reach + skew * p.y, 1e-3);
+        return float2(rect_half_size.x - (rect_half_size.x - p.x) * full / denom, p.y);
+    }
+
+    return skew_point(p, skew); // both edges slanted: plain shear
 }
 
 float rounded_box_sdf(float2 p, float2 b, float4 r)
