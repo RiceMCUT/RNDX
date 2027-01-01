@@ -6,3 +6,5 @@ src/shaders
 src/rndx_compiled.lua
 .codegraph/
 .pi/
+d3dcompiler_47.dll
+__pycache__/
